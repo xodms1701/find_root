@@ -1,0 +1,43 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Surname {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  clans Clan[]
+}
+
+model Clan {
+  id        Int      @id @default(autoincrement())
+  name      String
+  surname   Surname  @relation(fields: [surnameId], references: [id])
+  surnameId Int
+  branches  Branch[]
+
+  @@unique([name, surnameId])
+}
+
+model Branch {
+  id            Int        @id @default(autoincrement())
+  name          String
+  description   String?
+  clan          Clan       @relation(fields: [clanId], references: [id])
+  clanId        Int
+  hangyeolTable Hangyeol[]
+
+  @@unique([name, clanId])
+}
+
+model Hangyeol {
+  id         Int    @id @default(autoincrement())
+  generation Int
+  character  String
+  branch     Branch @relation(fields: [branchId], references: [id])
+  branchId   Int
+}

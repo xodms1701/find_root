@@ -1,16 +1,29 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { genealogyData } from '@/data/genealogy';
-import { findPossibleBranches, SearchResult, RelativeInput } from '@/utils/search';
+import { SearchResult, RelativeInput } from '@/utils/search';
 import ResultCard from './ResultCard';
 import { ArrowRight, Search, ChevronLeft, Plus, Trash2 } from 'lucide-react';
+import axios from 'axios';
+
+interface Clan {
+    name: string;
+}
+
+interface Surname {
+    name: string;
+    clans: Clan[];
+}
 
 export default function Wizard() {
     const [step, setStep] = useState(0);
     const [selectedSurname, setSelectedSurname] = useState('');
     const [selectedClan, setSelectedClan] = useState('');
+
+    // Data from API
+    const [surnamesData, setSurnamesData] = useState<Surname[]>([]);
+    const [loading, setLoading] = useState(false);
 
     // Dynamic relatives state
     const [relatives, setRelatives] = useState<RelativeInput[]>([
@@ -19,14 +32,35 @@ export default function Wizard() {
 
     const [results, setResults] = useState<SearchResult[]>([]);
 
-    const handleSearch = () => {
-        const found = findPossibleBranches({
-            surnameName: selectedSurname,
-            clanName: selectedClan,
-            relatives: relatives
-        });
-        setResults(found);
-        setStep(3);
+    useEffect(() => {
+        // Fetch surnames on mount
+        const fetchData = async () => {
+            try {
+                const res = await axios.get('/api/genealogy');
+                setSurnamesData(res.data);
+            } catch (error) {
+                console.error('Failed to fetch genealogy data', error);
+            }
+        };
+        fetchData();
+    }, []);
+
+    const handleSearch = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.post('/api/search/branches', {
+                surnameName: selectedSurname,
+                clanName: selectedClan,
+                relatives: relatives
+            });
+            setResults(res.data);
+            setStep(3);
+        } catch (error) {
+            console.error('Search failed', error);
+            alert('검색 중 오류가 발생했습니다.');
+        } finally {
+            setLoading(false);
+        }
     };
 
     const reset = () => {
@@ -44,8 +78,7 @@ export default function Wizard() {
         while (existingGaps.includes(nextGap)) {
             nextGap++;
         }
-        if (nextGap > 4) nextGap = 4; // Cap at 4 (Great-great-grandfather) for now, or let it grow?
-        // Actually, let's just default to 2 (Grandfather) if only 1 exists.
+        if (nextGap > 4) nextGap = 4;
 
         setRelatives([...relatives, { relationGap: nextGap, name: '', hangyeolPos: 'unknown' }]);
     };
@@ -74,7 +107,7 @@ export default function Wizard() {
     const nextStep = () => setStep((prev) => prev + 1);
     const prevStep = () => setStep((prev) => prev - 1);
 
-    const currentSurnameData = genealogyData.find((s) => s.name === selectedSurname);
+    const currentSurnameData = surnamesData.find((s) => s.name === selectedSurname);
 
     return (
         <div className="w-full max-w-2xl mx-auto">
@@ -117,21 +150,25 @@ export default function Wizard() {
                             <div>
                                 <label className="block text-sm font-medium text-stone-600 mb-2">성씨</label>
                                 <div className="flex gap-3 flex-wrap">
-                                    {genealogyData.map((surname) => (
-                                        <button
-                                            key={surname.name}
-                                            onClick={() => {
-                                                setSelectedSurname(surname.name);
-                                                setSelectedClan('');
-                                            }}
-                                            className={`px-6 py-3 rounded-xl border transition-all ${selectedSurname === surname.name
-                                                ? 'bg-stone-800 text-white border-stone-800'
-                                                : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
-                                                }`}
-                                        >
-                                            {surname.name}
-                                        </button>
-                                    ))}
+                                    {surnamesData.length === 0 ? (
+                                        <div className="text-stone-400 text-sm">로딩 중...</div>
+                                    ) : (
+                                        surnamesData.map((surname) => (
+                                            <button
+                                                key={surname.name}
+                                                onClick={() => {
+                                                    setSelectedSurname(surname.name);
+                                                    setSelectedClan('');
+                                                }}
+                                                className={`px-6 py-3 rounded-xl border transition-all ${selectedSurname === surname.name
+                                                    ? 'bg-stone-800 text-white border-stone-800'
+                                                    : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                                                    }`}
+                                            >
+                                                {surname.name}
+                                            </button>
+                                        ))
+                                    )}
                                 </div>
                             </div>
 
@@ -280,10 +317,10 @@ export default function Wizard() {
                             </button>
                             <button
                                 onClick={handleSearch}
-                                disabled={relatives.every(r => !r.name)}
+                                disabled={relatives.every(r => !r.name) || loading}
                                 className="bg-stone-800 text-white px-6 py-3 rounded-xl font-medium disabled:opacity-50 disabled:cursor-not-allowed hover:bg-stone-700 transition-colors flex items-center gap-2"
                             >
-                                <Search className="w-4 h-4" /> 결과 보기
+                                {loading ? '검색 중...' : <><Search className="w-4 h-4" /> 결과 보기</>}
                             </button>
                         </div>
                     </motion.div>
